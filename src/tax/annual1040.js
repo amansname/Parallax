@@ -23,6 +23,7 @@ import {
 
 export { validateClient1040Intake, client1040IntakeToComposerInput };
 export { buildIntakeReport };
+export { ordinaryBracketPosition } from './federal/rules/ordinaryIncomeTax.js';
 export { resolveLawVersionForTaxYear, supportedTaxYears, buildTaxContext };
 export {
   buildProjectedAnnualFederalTaxInput,

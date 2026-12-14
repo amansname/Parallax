@@ -96,6 +96,34 @@ function createCurrentTaxPlannerSubject(id, {
   return subject;
 }
 
+test('ordinary bracket room stays paired with the last taxed rate in the summary and planner', async () => {
+  for (const [wages, rate, room, tax] of [
+    [28_499, 0.10, 1, 1_239.90],
+    [28_500, 0.10, 0, 1_240],
+    [28_501, 0.12, 37_999, 1_240.12],
+  ]) {
+    const saved = JSON.stringify(createCurrentTaxPlannerSubject('hh_bracket', { wages, capitalGain: 0 }));
+    const subject = JSON.parse(saved);
+    const summary = buildCurrentIncomeTaxSummary(subject);
+    const facts = await householdIncome(subject, 2026, { baseYear: 2026 });
+    const result = await evaluateYear({
+      plan: subject, taxYear: 2026, facts,
+      levers: { realizedGain: 0, deferredWithdrawal: 0, rothConversion: 0, rothWithdrawal: 0, qcd: 0 },
+    });
+    assert.equal(summary.status, 'ready');
+    assert.equal(result.error, undefined);
+    assert.equal(result.ordinary.income, wages - 16_100);
+    assert.equal(summary.federalTaxLiability, tax);
+    assert.equal(result.modeledFederalIncomeTax.selected, tax);
+    assert.deepEqual([summary.marginalRate, summary.ordinaryBracketRoom], [rate, room]);
+    assert.deepEqual([result.ordinary.rate, result.ordinary.roomToNext], [rate, room], `wages ${wages}`);
+    const [column] = buildThresholdColumns({ result, hoverMark: null });
+    assert.equal(column.footLabel, `${rate * 100}%`);
+    assert.equal(column.foot, `$${room.toLocaleString('en-US')} to next`);
+    assert.equal(JSON.stringify(subject), saved);
+  }
+});
+
 test('live current-Tax route shows the next gain rate with zero gains and exactly full bands', async () => {
   for (const { wages, capitalGain, rate } of [
     { wages: 50_000, capitalGain: 0, rate: 0 },

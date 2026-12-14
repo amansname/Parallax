@@ -516,19 +516,6 @@ function auditFor(audits, ruleId) {
   return (audits || []).find(a => a && a.ruleId === ruleId) || null;
 }
 
-function bandFrom(brackets, income) {
-  if (!Array.isArray(brackets) || num(income) === null) return { floor: null, ceiling: null, rate: null, nextRate: null };
-  let floor = 0;
-  for (let i = 0; i < brackets.length; i++) {
-    const { rate, upTo } = brackets[i];
-    if (income < upTo || i === brackets.length - 1) {
-      return { floor, ceiling: Number.isFinite(upTo) ? upTo : null, rate, nextRate: brackets[i + 1]?.rate ?? null };
-    }
-    floor = upTo;
-  }
-  return { floor: null, ceiling: null, rate: null, nextRate: null };
-}
-
 function confirmedBirthDate(plan, owner) {
   const fact = plan?.taxProfiles?.[owner]?.birthDate;
   return fact?.status === 'confirmed'
@@ -1140,7 +1127,7 @@ async function evaluateYearWithFederalTaxInputBuilder(
 
   const taxableOrdinary = num(ordAudit?.inputsUsed?.taxableOrdinaryIncome);
   const brackets = constants.ORDINARY_BRACKETS?.[lawVersion]?.[fs];
-  const band = bandFrom(brackets, taxableOrdinary ?? 0);
+  const band = annual1040.ordinaryBracketPosition(ordAudit);
   const cgT = constants.CAPITAL_GAINS_THRESHOLDS?.[lawVersion]?.[fs] || {};
   const preferential = num(sum.preferentialIncome);
 
@@ -1248,8 +1235,9 @@ async function evaluateYearWithFederalTaxInputBuilder(
       netCash: cash.netAfterIncrementalModeledFederalIncomeTax,
     },
     ordinary: {
-      rate: num(sum.marginalRate) ?? band.rate, ceiling: band.ceiling,
-      income: taxableOrdinary, roomToNext: sub(band.ceiling, taxableOrdinary),
+      rate: band?.rate ?? null, ceiling: band?.ceiling ?? null,
+      income: taxableOrdinary, roomToNext: band?.roomToNext ?? null,
+      nextDollarRate: band?.nextDollarRate ?? null, nextDollarRoom: band?.nextDollarRoom ?? null,
     },
     ltcg: {
       rate: num(analysis.thresholdRates?.nextDollarPreferentialRate),
