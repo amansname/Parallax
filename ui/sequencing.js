@@ -3,8 +3,13 @@ import { pathReplay, savePathReplay } from '../src/state.js';
 import { fmtM } from './formatters.js';
 
 import { CHART_LAYOUT } from './chartLayout.js';
+import { scenarioPicker } from './scenarioPicker.js';
 
-
+export function syncSequencingPicker(select, scenarios){
+  const { options, selected } = scenarioPicker(scenarios, select.value);
+  select.replaceChildren(...options.map(({ name, id }) => new Option(name, id)));
+  select.value = selected?.id ?? '';
+}
 
 export function selectedPathIndex(res){
   if(!res || !Array.isArray(res.sims) || !res.sims.length) return 0;

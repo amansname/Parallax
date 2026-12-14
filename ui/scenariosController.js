@@ -5,6 +5,7 @@ import { resolveGoalSpan, resolveEffectiveGoal, resolveScenarioHouseholdRetireme
 import { leverConfigs, levRange, syncPension } from '../src/scenarios/scenarioConfiguration.js';
 import { num as scenarioNum, toneForProb, renderCompare, wdColor } from './scenarios.js';
 import { renderCashflow } from './cashflow.js';
+import { scenarioPicker } from './scenarioPicker.js';
 import { liveCommas } from './moneyInput.js';
 export function installScenariosView(dependencies) {
   'use strict';
@@ -21,19 +22,13 @@ export function installScenariosView(dependencies) {
     syncCashFlowPathControls,
     removeScenario
   } = dependencies;
-  let _selectedId = null;
   const PROD = {
     scenarios: () => scenarios,
-    getSelectedId: () => _selectedId,
-    setSelectedId: id => {
-      _selectedId = id;
-    },
     addScenario: () => {
       addScenario();
     },
     afterEngineAction: () => {},
     isTypicalPath: () => cashFlowController.isTypical(),
-    id: s => String(scenarios.indexOf(s)),
     name: s => s.name,
     prob: s => s.res && s.res.successRate,
     // Why this scenario has no probability. Without exposing it the view has no
@@ -313,11 +308,11 @@ export function installScenariosView(dependencies) {
   }
 
   /* ---- adapter: production scenario → view-model -------------------------- */
-  function vmScenario(s) {
+  function vmScenario(s, column) {
     const prob = PROD.prob(s);
     const median = PROD.median(s);
     return {
-      id: PROD.id(s),
+      id: String(column), // Compare controls address their current column only.
       name: PROD.name(s),
       prob: prob,
       probStr: prob == null ? '—' : scenarioNum(prob, 1),
@@ -364,17 +359,6 @@ export function installScenariosView(dependencies) {
 
   /* ---- STATE + ONE AUTHORITATIVE SYNC ------------------------------------ */
   const $id = id => document.getElementById(id);
-  function buildScenarios() {
-    const list = (PROD.scenarios() || []).map(vmScenario);
-    const baseline = list.find(s => s.isBaseline) || list[0] || null;
-    if (state.focusedId == null || !list.some(s => s.id === state.focusedId)) {
-      state.focusedId = PROD.getSelectedId() || list[0] && list[0].id || null;
-    }
-    return {
-      list: list,
-      baseline: baseline
-    };
-  }
   function syncScenariosView() {
     const view = $id('scn-view');
     if (!view) return;
@@ -382,9 +366,7 @@ export function installScenariosView(dependencies) {
       renderBlockedRecoverySurfaces();
       return;
     }
-    const built = buildScenarios(),
-      list = built.list,
-      baseline = built.baseline;
+    const list = PROD.scenarios() || [];
     const sub = $id('scn-subtitle');
     if (sub) {
       const hh = PROD.householdName();
@@ -397,11 +379,17 @@ export function installScenariosView(dependencies) {
       return;
     }
     if (state.cashActive) {
-      const scn = list.find(s => s.id === state.focusedId) || baseline || list[0];
-      view.innerHTML = scn ? renderCashflowView(scn, list) : '';
-      mountPathControls(scn.raw);
+      const { options, selected } = scenarioPicker(list, state.focusedId);
+      state.focusedId = selected?.id ?? null;
+      if (selected) {
+        view.innerHTML = renderCashflowView({ ...selected, tone: toneForProb(PROD.prob(selected.raw)) }, options);
+        mountPathControls(selected.raw);
+      } else {
+        view.innerHTML = '<div class="scn-empty">Select a household with a baseline plan to view Cash Flow.</div>';
+      }
     } else {
-      view.innerHTML = renderCompareView(list, baseline);
+      const columns = list.map(vmScenario);
+      view.innerHTML = renderCompareView(columns, columns.find(s => s.isBaseline) || columns[0]);
     }
     syncToolbar();
     bindViewEvents();
@@ -437,7 +425,6 @@ export function installScenariosView(dependencies) {
     const cashSelect = view.querySelector('[data-cash-select]');
     if (cashSelect) cashSelect.addEventListener('change', () => {
       state.focusedId = cashSelect.value;
-      PROD.setSelectedId(state.focusedId);
       syncScenariosView();
     });
     // "Start at retirement" — hide the working (accum) years in the cash-flow ledger.
