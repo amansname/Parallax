@@ -5,7 +5,7 @@ export async function verifyCashFlowDisclosures({
 }) {
   const disclosureStates = await page.evaluate(async () => {
     const {
-      renderCashflow
+      cashflowFragment
     } = await import('./ui/cashflow.js');
     const row = {
       year: 2026,
@@ -22,7 +22,7 @@ export async function verifyCashFlowDisclosures({
       ending: 900000,
       shortfall: false,
       startPort: 1000000,
-      goalTag: null
+      goalTag: 'Travel <2028> & family'
     };
     const raw = {
       res: {
@@ -47,8 +47,8 @@ export async function verifyCashFlowDisclosures({
     };
     const scn = {
       raw,
-      id: '0',
-      name: 'Baseline',
+      id: 'Plan "A" & B',
+      name: 'Savings <plan> & "family" @cf:0@',
       tone: '#c6a662',
       prob: 80,
       probStr: '80',
@@ -76,7 +76,13 @@ export async function verifyCashFlowDisclosures({
     };
     const inspect = () => {
       const host = document.createElement('div');
-      host.innerHTML = renderCashflow(scn, [scn], deps);
+      host.replaceChildren(cashflowFragment(scn, [scn], deps));
+      const option = host.querySelector('[data-cash-select] option');
+      const goal = host.querySelector('.cf-row__goaltag');
+      if (option?.value !== scn.id || option.textContent !== scn.name || option.childElementCount
+          || goal?.textContent !== row.goalTag || goal.childElementCount) {
+        throw new Error('Cash Flow must preserve literal scenario and goal text and the exact option value');
+      }
       return {
         state: host.querySelector('[data-tax-disclosure]')?.dataset.taxState || '',
         warning: host.querySelector('[data-tax-warnings] li')?.textContent.trim() || '',

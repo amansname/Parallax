@@ -59,6 +59,57 @@ test('repeated navigation does not restart an unchanged in-flight calculation', 
   await run;
 });
 
+test('a setup failure clears stale results and permits retry before any worker starts', async t => {
+  t.mock.method(console, 'error', () => {});
+  let fail = true;
+  const f = fixture({ getPlan() {
+    if (fail) throw new Error('Household unavailable');
+    return f.plan;
+  } });
+  await f.controller.run();
+  assert.equal(f.jobs.length, 0);
+  assert.equal(f.controller.running, false);
+  assert.equal(f.scenarios[0].res, null);
+  assert.equal(f.states.at(-1).state, 'error');
+  assert.ok(f.scenarios[0].runError);
+  fail = false;
+  await complete(f);
+  assert.equal(f.states.at(-1).state, 'complete');
+});
+
+test('an unavailable scenario list is read only once and does not block retry', async t => {
+  t.mock.method(console, 'error', () => {});
+  let reads = 0;
+  let unavailable = true;
+  const f = fixture({ getScenarios() {
+    reads++;
+    if (unavailable) throw new Error('No scenario list');
+    return f.scenarios;
+  } });
+  await f.controller.run();
+  assert.equal(reads, 1);
+  assert.equal(f.controller.running, false);
+  assert.equal(f.states.at(-1).state, 'error');
+  assert.equal(f.jobs.length, 0);
+  unavailable = false;
+  await complete(f);
+  assert.equal(f.states.at(-1).state, 'complete');
+});
+
+test('a non-string rejection message cannot break scenario recovery', async t => {
+  t.mock.method(console, 'error', () => {});
+  const f = fixture();
+  const pending = f.controller.run();
+  f.jobs[0].reject({ message: 42 });
+  await pending;
+  assert.equal(f.scenarios[0].res, null);
+  assert.equal(f.scenarios[0].runError, 'calculation inputs need review');
+  assert.equal(f.states.at(-1).state, 'error');
+  assert.equal(f.controller.running, false);
+  await complete(f);
+  assert.equal(f.states.at(-1).state, 'complete');
+});
+
 test('worker failure leaves explicit unavailable results and permits a later run', async t => {
   t.mock.method(console, 'error', () => {});
   const f = fixture();

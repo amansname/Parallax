@@ -37,7 +37,8 @@ import {
 import { createGoalsHorizonController } from '../ui/goalsHorizon.js';
 
 import { createTaxBucketsController } from '../ui/taxBuckets.js';
-import { drawSeqChart, renderPrints, syncPathControls } from '../ui/sequencing.js';
+import { drawSeqChart, renderPrints, syncPathControls, syncSequencingPicker } from '../ui/sequencing.js';
+import { scenarioId } from '../ui/scenarioPicker.js';
 import { buildSimulationRows } from '../ui/cashflow.js';
 
 import { createCashFlowController } from './scenarios/createCashFlowController.js';
@@ -704,26 +705,13 @@ const scenarioRunController = createScenarioRunController({
 onScenarioInputsInvalidated(() => scenarioRunController.invalidate());
 function runAll(){
   if(!plansDirty) uiState.plansDirty = true;
-  return scenarioRunController.run();
+  // Event handlers start a run. The controller reports calculation errors in the UI.
+  scenarioRunController.run().catch(error => console.error('Scenario run failed to update the UI', error));
 }
 
 const GRID='var(--grid)', AXIS_INK='rgba(127,119,114,.72)';
 
-/* ── SEQUENCING tab — same returns, different ORDER ──────────────────────────
-   The tab's single job: isolate the ORDER of returns. We take one REAL
-   historical return stream and run the SAME plan through it forward vs exactly
-   reversed (identical returns, opposite sequence). Any difference is pure
-   sequence-of-returns risk. Every number on this tab is a direct read of the
-   engine's single-path result; the UI computes no balances or metrics. */
-// The Sequencing tab holds ONE plan fixed and runs it through several REAL
-// retirement markets — never a reversed/counterfactual timeline. The lesson is
-// the truth a client actually faces: retire into a brutal market vs a kind one,
-// same plan, and watch the spread. A LIBRARY of real markets the advisor can
-// toggle on/off as lines (`on` = shown by default). Euphoric bulls (1982/85) are
-// deliberately omitted — a 10-20x winner crushes the scale and hides the
-// downside, which is the whole point of a sequence-risk view.
-// Distinct but DEEP, desaturated editorial tones — each line identifiable, none
-// candy-bright. Picked to be maximally distinct from each other on the ground.
+// Sequencing holds the selected plan fixed across the enabled historical markets.
 const SEQ_YEARS = HISTORICAL_PERIODS.map(period => ({
   y: period.startYear,
   tag: period.name,
@@ -733,9 +721,8 @@ const SEQ_YEARS = HISTORICAL_PERIODS.map(period => ({
 
 function buildSeqSelect(){
   if(!canRunEngine()){ renderBlockedRecoverySurfaces(); return; }
-  const sel=$('#seq-select'), cur=sel.value;
-  sel.innerHTML=scenarios.map(s=>`<option>${escHtml(s.name)}</option>`).join('');
-  if(cur && scenarios.some(s=>s.name===cur)) sel.value=cur;
+  const sel=$('#seq-select');
+  syncSequencingPicker(sel, scenarios);
   sel.onchange=runSeq;
   buildSeqChips();
 }
@@ -754,11 +741,14 @@ function buildSeqChips(){
 
 function runSeq(){
   if(!canRunEngine()){ renderBlockedRecoverySurfaces(); return; }
-  const sel=$('#seq-select'); const s=scenarios.find(x=>x.name===sel.value)||scenarios[0];
+  const selectedId=$('#seq-select').value;
+  const s=scenarios.find(x=>scenarioId(x)===selectedId);
   if(!s?.res || s.runError){
     $('#seq-svg').innerHTML='';
     $('#seq-prints').innerHTML='';
-    $('#seq-sub').textContent=s?.runError || 'Run this plan to build historical paths.';
+    $('#seq-sub').textContent=s
+      ? s.runError || 'Run this plan to build historical paths.'
+      : 'Choose a plan to see historical paths.';
     return;
   }
   // Sequence the chosen scenario FAITHFULLY: allocation via the plan clone, every
@@ -774,7 +764,7 @@ function runSeq(){
   const historicalTaxOptions={
     baseTaxYear:rp.meta?.planningAsOfYear ?? new Date().getFullYear(),
     filingStatus:rp.meta?.filingStatus,
-    scenarioId:`sequencing_${s.name}`,
+    scenarioId:`sequencing_${selectedId}`,
   };
   const runs=SEQ_YEARS.filter(m=>m.on)
                       .map(m=>({m, res:runHistoricalPathWithFederalTax(rp, m.y, strat, undefined, ov2, historicalTaxOptions)}))
@@ -803,6 +793,7 @@ $$('.htab').forEach(t=>t.onclick=()=>{
   }
   if(t.dataset.page==='sequencing' && canRunEngine()){
     if(plansDirty) runAll();
+    else buildSeqSelect(); // Renames update labels without a simulation run.
     runSeq();
   }
   if(t.dataset.page==='net-worth') renderInputs();

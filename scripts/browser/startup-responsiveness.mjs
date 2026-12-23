@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { verifyScenarioReuse } from './scenario-reuse.mjs';
+import { verifyScenarioSelection } from './scenario-selection.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { waitForWizard } from '../wizard-browser-contract.mjs';
@@ -146,6 +147,7 @@ export async function verifyStartupResponsiveness({ browser, url, artifactId, ou
     assert.equal(await page.$('#scn-seg-focus, #scn-view .focus, #scn-view .stress-rail'), null);
     assert.equal(await page.evaluate(() => typeof window.ScenariosUI.renderFocus), 'undefined');
     assert.ok(evidence.calculation.workers.every(worker => worker.kind === 'scenarios'));
+    await verifyScenarioSelection(page);
     assert.deepEqual(errors, []);
     evidence.passed = true;
     return evidence;

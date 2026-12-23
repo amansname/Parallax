@@ -1,3 +1,4 @@
+import { readLedgerNumbers } from './ledger-numbers.mjs';
 export async function verifyCashFlowScenarioSelection({
   page,
   m,
@@ -43,16 +44,9 @@ export async function verifyCashFlowScenarioSelection({
     year: Number(row.querySelector('.cf-row__year')?.textContent.trim()),
     phase: row.dataset.phase || '',
     sourceYear: row.dataset.sourceYear === '' ? null : Number(row.dataset.sourceYear),
-    startBalance: Number(row.dataset.startBalance),
-    endingBalance: Number(row.dataset.endingBalance),
-    withdrawal: Number(row.dataset.withdrawal),
-    wdRate: Number(row.dataset.wdRate),
-    effectiveWdRate: Number(row.dataset.effectiveWdRate),
-    returnDollars: Number(row.dataset.returnDollars),
-    returnRate: Number(row.dataset.returnRate),
-    shortfall: Number(row.dataset.fundingShortfall)
+    dataset: { ...row.dataset },
   })));
   return {
-    typicalRowsByPlanYear
+    typicalRowsByPlanYear: typicalRowsByPlanYear.map(readLedgerNumbers)
   };
 }

@@ -1,3 +1,4 @@
+import { readLedgerNumbers } from './ledger-numbers.mjs';
 import { selectHouseholdVisible } from '../../wizard-browser-contract.mjs';
 import { waitForWizard } from '../../wizard-browser-contract.mjs';
 export async function verifyHistoricalReload({
@@ -36,11 +37,7 @@ export async function verifyHistoricalReload({
       age: Number(row.dataset.age),
       phase: row.dataset.phase || '',
       sourceYear: row.dataset.sourceYear === '' ? null : Number(row.dataset.sourceYear),
-      startBalance: Number(row.dataset.startBalance),
-      endingBalance: Number(row.dataset.endingBalance),
-      wdRate: Number(row.dataset.wdRate),
-      effectiveWdRate: Number(row.dataset.effectiveWdRate),
-      shortfall: Number(row.dataset.fundingShortfall)
+      dataset: { ...row.dataset },
     }));
     const retirementRows = rows.filter(row => row.phase === 'retirement');
     return {
@@ -97,11 +94,7 @@ export async function verifyHistoricalReload({
       age: Number(row.dataset.age),
       phase: row.dataset.phase || '',
       sourceYear: row.dataset.sourceYear === '' ? null : Number(row.dataset.sourceYear),
-      startBalance: Number(row.dataset.startBalance),
-      endingBalance: Number(row.dataset.endingBalance),
-      wdRate: Number(row.dataset.wdRate),
-      effectiveWdRate: Number(row.dataset.effectiveWdRate),
-      shortfall: Number(row.dataset.fundingShortfall)
+      dataset: { ...row.dataset },
     }));
     const retirementRows = rows.filter(row => row.phase === 'retirement');
     return {
@@ -140,7 +133,7 @@ export async function verifyHistoricalReload({
       planYear: metric.planYear,
       thisPath: metric.thisPath
     })),
-    rows: snapshot.rows.map(row => ({
+    rows: snapshot.rows.map(readLedgerNumbers).map(row => ({
       planYear: row.planYear,
       age: row.age,
       sourceYear: row.sourceYear,

@@ -154,6 +154,10 @@ export async function verifyTypicalCashFlow({
     const visibleRow = [...view.querySelectorAll('.cf-row')]
       .find(row => row.dataset.age === String(engineRow.age));
     if (!visibleRow) throw new Error(`effective withdrawal rate row age ${engineRow.age} is not visible`);
+    for (const key of ['wdRate', 'effectiveWdRate']) {
+      const value = visibleRow.dataset[key];
+      if (!value?.trim() || !Number.isFinite(Number(value))) throw new Error('Invalid visible ' + key);
+    }
     return {
       engine: engineRow.effectiveWdRate,
       expected: engineRow.withdrawal / (engineRow.startBalance + engineRow.returnDollars) * 100,
@@ -188,7 +192,9 @@ export async function verifyTypicalCashFlow({
       const expected = row.startBalance + row.returnDollars + deposits;
       const visible = document.querySelectorAll(`#scn-view .cf-row[data-age="${row.age}"]`);
       if(row.savings !== annual || Math.abs(row.balance - expected) > 0.01
-          || visible.length !== 1 || Math.abs(Number(visible[0].dataset.endingBalance) - expected) > 0.01
+          || visible.length !== 1 || !visible[0].dataset.endingBalance?.trim()
+          || !Number.isFinite(Number(visible[0].dataset.endingBalance))
+          || Math.abs(Number(visible[0].dataset.endingBalance) - expected) > 0.01
           || visible[0].querySelector('.cf-cell--ending')?.textContent.trim() !== fmtM(expected)){
         throw new Error(`Retirement savings did not reach Cash Flow: ${JSON.stringify({ age: row.age, annual, savings: row.savings, expected, balance: row.balance })}`);
       }
@@ -219,6 +225,7 @@ export async function verifyTypicalCashFlow({
     if(row.phase === 'accum' || row.otherIncome < 500000 || !(surplus > 0)
         || row.rmd !== 0 || row.withdrawal !== 0 || row.taxFundingConvergence?.status !== 'converged'
         || Math.abs(row.balance - expected) > 0.01 || visible.length !== 1
+        || !visible[0].dataset.endingBalance?.trim() || !Number.isFinite(Number(visible[0].dataset.endingBalance))
         || Math.abs(Number(visible[0].dataset.endingBalance) - expected) > 0.01
         || visible[0].querySelector('.cf-cell--ending')?.textContent.trim() !== fmtM(expected)){
       throw new Error(`F01 saved income surplus did not reach the displayed balance: ${JSON.stringify({ row, surplus, expected })}`);
