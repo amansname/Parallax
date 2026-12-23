@@ -1,6 +1,6 @@
 // Existing browser assertions; run by scripts/verify.mjs in campaign order.
-import { goToWizardStep } from '../wizard-browser-contract.mjs';
-import { waitForWizard } from '../wizard-browser-contract.mjs';
+import assert from 'node:assert/strict';
+import { goToWizardStep, waitForWizard } from '../wizard-browser-contract.mjs';
 export async function verifySavedWages({
   page,
   plannerDiagnosticState,
@@ -96,5 +96,33 @@ export async function verifySavedWages({
   }));
   if (planner.wages !== '$50,000' || planner.wageTag !== 'SPAN' || planner.legacyWageInputs !== 0 || planner.incomeTax !== '$3,820') {
     throw new Error(`Tax wizard Wages did not reach Withdrawal Planner: ${JSON.stringify(planner)}`);
+  }
+
+  // Cross the 2026 single-filer boundary through the saved wizard, then
+  // return to the original $50,000 fixture for the funded-household checks.
+  for (const [wages, tax, rate, room] of [
+    ['28,499', '$1,240', '10%', '$1 to next'],
+    ['28,500', '$1,240', '10%', '$0 to next'],
+    ['28,501', '$1,240', '12%', '$37,999 to next'],
+    ['50,000', '$3,820', '12%', '$16,500 to next'],
+  ]) {
+    const { revision } = await goToWizardStep(page, 'tax');
+    await stableClick(wageSelector);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('A');
+    await page.keyboard.up('Control');
+    await page.keyboard.type(wages.replace(',', ''));
+    await page.keyboard.press('Tab');
+    await waitForWizard(page, { step: 'tax', afterRevision: revision });
+    const { renderRevision } = await plannerDiagnosticState();
+    await stableClick('.htab[data-page="tax-buckets"]');
+    await waitForPlannerState({
+      afterRevision: renderRevision, wages: '$' + wages, ordinaryTax: tax, federalTax: tax,
+      resultCode: null, incomeSourcesComplete: false,
+    });
+    assert.deepEqual(await page.$$eval('[data-taw-col] .taw-col-name', elements =>
+      elements.map(el => el.textContent.trim())), ['Income Tax', 'Long-term gains', 'Medicare IRMAA', 'Social Security']);
+    assert.deepEqual(await page.$$eval('[data-taw-col="ord"] .taw-col-foot span', elements =>
+      elements.map(el => el.textContent.trim())), [rate, room], `Ordinary bracket at $${wages} wages`);
   }
 }

@@ -56,6 +56,26 @@ export const meta = {
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round6 = (n) => Math.round((n + Number.EPSILON) * 1e6) / 1e6;
 
+// Use the band the rule actually taxed. At an exact ceiling the current band
+// is full, while the next increment of taxable ordinary income starts a new one.
+export function ordinaryBracketPosition(audit){
+  const { filingStatus, taxableOrdinaryIncome: income } = audit?.inputsUsed ?? {};
+  const brackets = ORDINARY_BRACKETS[audit?.lawVersion]?.[filingStatus];
+  if(!Array.isArray(brackets) || !Number.isFinite(income) || income < 0) return null;
+  const number = income === 0 ? 1 : audit.calculationSteps?.at(-1)?.bracket;
+  const current = brackets[number - 1];
+  if(!current) return null;
+  const next = income === current.upTo ? brackets[number] : current;
+  const room = band => Number.isFinite(band.upTo) ? round2(band.upTo - income) : null;
+  return {
+    rate: current.rate,
+    ceiling: Number.isFinite(current.upTo) ? current.upTo : null,
+    roomToNext: room(current),
+    nextDollarRate: next.rate,
+    nextDollarRoom: room(next),
+  };
+}
+
 // Layer-2 validation: schema shape first, then rule-specific semantics. Throws.
 export function validate(input){
   validateAgainstSchema(input, ORDINARY_INCOME_INPUT_SCHEMA, 'ordinaryIncomeTax input');

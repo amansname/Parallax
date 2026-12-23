@@ -8,7 +8,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { ordinaryIncomeTax, meta } from './ordinaryIncomeTax.js';
+import { ordinaryBracketPosition, ordinaryIncomeTax, meta } from './ordinaryIncomeTax.js';
+import { ORDINARY_BRACKETS } from '../../core/constants.js';
 import { getDataSource } from '../../core/dataSourceRegistry.js';
 
 // A fixed, caller-supplied context. calculatedAt is injected (never generated
@@ -53,6 +54,34 @@ test('single income $1 above the first threshold spills into the 12% bracket', (
   assert.strictEqual(result.ordinaryTax, 1240.12);   // 12400*.10 + 1*.12
   assert.strictEqual(result.marginalRate, 0.12);
   assert.strictEqual(result.bracketBreakdown.length, 2);
+});
+
+test('current and next ordinary rates and room stay distinct at every supported threshold', () => {
+  assert.strictEqual(ordinaryBracketPosition(null), null);
+  for(const [lawVersion, tables] of Object.entries(ORDINARY_BRACKETS)){
+    const context = ctx({ lawVersion, taxYear: Number(lawVersion.slice(0, 4)) });
+    for(const [filingStatus, bands] of Object.entries(tables)){
+      const position = taxableOrdinaryIncome => {
+        const { audit, result } = ordinaryIncomeTax.calculate({ filingStatus, taxableOrdinaryIncome }, context);
+        const band = ordinaryBracketPosition(audit);
+        assert.strictEqual(band.rate, result.marginalRate);
+        return band;
+      };
+      assert.strictEqual(position(0).roomToNext, bands[0].upTo);
+      for(const [index, { upTo, rate }] of bands.entries()){
+        if(!Number.isFinite(upTo)) continue;
+        const next = bands[index + 1];
+        const width = Number.isFinite(next.upTo) ? next.upTo - upTo : null;
+        const below = position(upTo - 0.01);
+        assert.deepStrictEqual([below.rate, below.roomToNext, below.nextDollarRate], [rate, 0.01, rate]);
+        assert.deepStrictEqual(position(upTo), {
+          rate, ceiling: upTo, roomToNext: 0, nextDollarRate: next.rate, nextDollarRoom: width,
+        }, `${lawVersion} ${filingStatus} at ${upTo}`);
+        const above = position(upTo + 0.01);
+        assert.deepStrictEqual([above.rate, above.roomToNext], [next.rate, width === null ? null : width - 0.01]);
+      }
+    }
+  }
 });
 
 // ── Mid-bracket stacking ────────────────────────────────────────────────────

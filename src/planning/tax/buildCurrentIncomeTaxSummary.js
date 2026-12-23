@@ -1,8 +1,9 @@
 import {
   buildDefaultTaxContext,
   calculateAnnualFederalTax,
+  ordinaryBracketPosition,
 } from '../../tax/annual1040.js';
-import { CAPITAL_GAINS_THRESHOLDS, ORDINARY_BRACKETS } from '../../tax/core/constants.js';
+import { CAPITAL_GAINS_THRESHOLDS } from '../../tax/core/constants.js';
 import { ssAdjust } from '../../../engine.js';
 import {
   enteredAdjustmentTotal,
@@ -157,13 +158,6 @@ function summaryIrmaa({
   }
 }
 
-function ordinaryBracketRoom(filingStatus, taxableOrdinaryIncome, lawVersion = '2026_FINAL'){
-  const bracket = ORDINARY_BRACKETS[lawVersion]?.[filingStatus]
-    ?.find(row => taxableOrdinaryIncome <= row.upTo);
-  if(!bracket || !Number.isFinite(bracket.upTo)) return null;
-  return Math.max(0, bracket.upTo - taxableOrdinaryIncome);
-}
-
 function capitalGainsPosition(
   filingStatus,
   taxableIncome,
@@ -236,7 +230,6 @@ function buildLegacyCurrentIncomeTaxSummary(plan){
     const annual = selected.annual1040Result;
     const capAudit = selected.audits?.find(entry => entry.ruleId === 'FED_CAPITAL_GAINS_STACKING');
     const ordinaryAudit = selected.audits?.find(entry => entry.ruleId === 'FED_ORDINARY_INCOME_TAX');
-    const taxableOrdinaryIncome = Number(ordinaryAudit?.inputsUsed?.taxableOrdinaryIncome) || 0;
     const capitalGainsRate = capAudit?.calculationSteps?.at(-1)?.rate ?? null;
     const capitalGains = capitalGainsPosition(
       filingStatus,
@@ -264,7 +257,7 @@ function buildLegacyCurrentIncomeTaxSummary(plan){
       taxableIncome: annual.federalSummary.taxableIncome,
       federalTaxLiability: annual.federalSummary.federalTaxLiability,
       marginalRate: annual.federalSummary.marginalRate,
-      ordinaryBracketRoom: ordinaryBracketRoom(filingStatus, taxableOrdinaryIncome),
+      ordinaryBracketRoom: ordinaryBracketPosition(ordinaryAudit)?.roomToNext ?? null,
       effectiveRate: annual.federalSummary.effectiveRate,
       capitalGainsRate,
       capitalGainsRoom: capitalGains.room,
@@ -385,8 +378,6 @@ function buildCanonicalCurrentIncomeTaxSummary(plan){
     const ordinaryAudit = selected.audits?.find(
       entry => entry.ruleId === 'FED_ORDINARY_INCOME_TAX'
     );
-    const taxableOrdinaryIncome =
-      Number(ordinaryAudit?.inputsUsed?.taxableOrdinaryIncome) || 0;
     const capitalGainsRate =
       capAudit?.calculationSteps?.at(-1)?.rate ?? null;
     const capitalGains = capitalGainsPosition(
@@ -431,11 +422,7 @@ function buildCanonicalCurrentIncomeTaxSummary(plan){
       taxableIncome: annual.federalSummary.taxableIncome,
       federalTaxLiability: annual.federalSummary.federalTaxLiability,
       marginalRate: annual.federalSummary.marginalRate,
-      ordinaryBracketRoom: ordinaryBracketRoom(
-        intake.filingStatus,
-        taxableOrdinaryIncome,
-        context.lawVersion
-      ),
+      ordinaryBracketRoom: ordinaryBracketPosition(ordinaryAudit)?.roomToNext ?? null,
       effectiveRate: annual.federalSummary.effectiveRate,
       capitalGainsRate,
       capitalGainsRoom: capitalGains.room,
