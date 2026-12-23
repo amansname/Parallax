@@ -282,6 +282,15 @@ test('Typical Cash Flow uses one selector and the locked two-metric header', () 
   };
   const html = renderCashflow(baseline, [baseline, alternative], renderDeps);
 
+  const malformed = { ...row, draw: 'unknown', startPort: Infinity, ending: NaN, wdRate: null, fundingShortfall: 'n/a' };
+  const invalid = renderCashflow(baseline, [baseline], {
+    ...renderDeps, cashFlowResult: () => ({ ...selected, rows: [malformed] }),
+  });
+  for (const key of ['start-balance', 'ending-balance', 'withdrawal', 'wd-rate', 'funding-shortfall']) {
+    assert.ok(invalid.includes('data-' + key + '=""'), key);
+  }
+  assert.match(html, /data-start-balance="700000" data-ending-balance="700000" data-withdrawal="0" data-wd-rate="0"/);
+
   assert.match(html, /<select data-cash-select aria-label="Cash Flow scenario">/);
   assert.match(html, /<option value="baseline" selected>Baseline<\/option>/);
   assert.match(html, /<option value="alternative">Scenario B<\/option>/);

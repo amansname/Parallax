@@ -14,8 +14,8 @@ export function createScenarioRunController({
   let running = false;
   let cachedPaths, cachedHousehold, cachedBaseline;
   const completed = new Map();
-  function clearResults(message) {
-    for (const scenario of getScenarios()) {
+  function clearResults(message, targets) {
+    for (const scenario of targets) {
       scenario.res = null;
       scenario.runError = message;
     }
@@ -24,32 +24,34 @@ export function createScenarioRunController({
     generation++;
     running = false;
     client.cancel();
-    clearResults(message);
+    clearResults(message, getScenarios());
     onState(state, message);
     onResults();
   }
   async function run() {
     if (running) return;
     const current = ++generation;
-    client.cancel();
-    if (!canRun()) { onState('unavailable', 'Restore household storage before running projections'); return; }
-    running = true;
-    const scenarios = getScenarios();
-    const plan = getPlan();
+    // Never call a failing scenario provider a second time during recovery.
+    let scenarios = [];
     try {
-      clearResults('Calculating…');
+      client.cancel();
+      if (!canRun()) { onState('unavailable', 'Restore household storage before running projections'); return; }
+      running = true;
+      scenarios = getScenarios();
+      const plan = getPlan();
+      clearResults('Calculating…', scenarios);
       onState('running', 'Running…');
       onResults();
       const preflight = resolveInputs(plan, {});
       if (preflight.simulationAvailable === false) {
-        clearResults('Complete Family dates before running projections');
+        clearResults('Complete Family dates before running projections', scenarios);
         markCurrent();
         onState('unavailable', 'Plan updated · using available inputs');
         onResults();
         return;
       }
       if (!(preflight.horizonYears > 0)) {
-        clearResults('End age must be after current age');
+        clearResults('End age must be after current age', scenarios);
         onState('error', 'Check plan: end age must be after current age');
         onResults();
         return;
@@ -125,8 +127,10 @@ export function createScenarioRunController({
       onResults({ completed: true });
     } catch (error) {
       if (current !== generation || error?.code === 'SCENARIO_RUN_SUPERSEDED') return;
-      const reason = error.message?.startsWith('Calculation worker') ? error.message : scenarioRunFailureMessage(error);
-      clearResults(reason);
+      const message = typeof error?.message === 'string' ? error.message : '';
+      const reason = message.startsWith('Calculation worker') ? message
+        : scenarioRunFailureMessage({ message, code: error?.code, rmdIssue: error?.rmdIssue });
+      clearResults(reason, scenarios);
       onState('error', `Check plan: ${reason}`);
       onResults();
       console.error(error);

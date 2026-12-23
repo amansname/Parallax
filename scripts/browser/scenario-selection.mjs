@@ -64,6 +64,9 @@ export async function verifyScenarioSelection(page) {
   });
 
   await tab('scenarios');
+  // Make the last alternative visibly distinct from Baseline even on a shared return path.
+  await click('.cmp-step-btn[data-scn-id="2"][data-lever-key="retireAge"][data-dir="1"]');
+  await page.waitForFunction(() => document.documentElement.dataset.scenarioRunState === 'complete', { timeout: 30000 });
   await rename(2, 'Retire  at 66'); // Displays identically in a native option.
   await tab('sequencing');
   const duplicate = {
@@ -77,11 +80,13 @@ export async function verifyScenarioSelection(page) {
   await tab('scenarios');
   await click('#scn-cash-toggle');
   assert.deepEqual(await picker(cash), { ...duplicate, selected: base });
+  const baselineRows = await ledger();
   await page.select(cash, second);
   const secondRows = await ledger();
   await page.select(cash, third);
   const thirdRows = await ledger();
   assert.notDeepEqual(secondRows, thirdRows);
+  assert.notDeepEqual(thirdRows, baselineRows);
   await click('#scn-seg-compare');
   await remove(2);
   const after = { names: ['Baseline', 'Retire at 66'], ids: [base, third], selected: third };
@@ -98,6 +103,7 @@ export async function verifyScenarioSelection(page) {
   const only = { names: ['Baseline'], ids: [base], selected: base };
   await click('#scn-cash-toggle');
   assert.deepEqual(await picker(cash), only);
+  assert.deepEqual(await ledger(), baselineRows, 'Deleting the selected scenario must restore the Baseline ledger');
   await tab('sequencing');
   assert.deepEqual(await picker(seq), only);
   assert.deepEqual(await outcomes(), baseline);

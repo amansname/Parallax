@@ -147,7 +147,8 @@ export async function verifyScenarioNavigation({ page, OUT }) {
     && document.querySelector('#scn-cash-toggle').getAttribute('aria-checked') === 'true', { timeout: 30000 });
   assert.equal(await page.$eval('#scn-seg-compare', button => button.getAttribute('aria-selected')), 'false');
   const ledger = await page.$$eval('#scn-view .cf-row', rows => rows.map(row => ({
-    age: Number(row.dataset.age), ending: Number(row.dataset.endingBalance),
+    age: Number(row.dataset.age),
+    ending: row.dataset.endingBalance?.trim() ? Number(row.dataset.endingBalance) : null,
   })));
   assert.ok(ledger.length > 0 && ledger.every(row => Number.isFinite(row.age) && Number.isFinite(row.ending)));
   // Returning via the remaining Compare control must preserve all displayed results.

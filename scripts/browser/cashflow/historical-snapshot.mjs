@@ -1,3 +1,4 @@
+import { readLedgerNumbers } from './ledger-numbers.mjs';
 export async function readHistoricalPeriod({
   page,
   mode,
@@ -24,17 +25,9 @@ export async function readHistoricalPeriod({
       year: Number(row.querySelector('.cf-row__year')?.textContent.trim()),
       phase: row.dataset.phase || '',
       sourceYear: row.dataset.sourceYear === '' ? null : Number(row.dataset.sourceYear),
-      startBalance: Number(row.dataset.startBalance),
-      endingBalance: Number(row.dataset.endingBalance),
-      withdrawal: Number(row.dataset.withdrawal),
-      wdRate: Number(row.dataset.wdRate),
-      effectiveWdRate: Number(row.dataset.effectiveWdRate),
-      returnDollars: Number(row.dataset.returnDollars),
-      returnRate: Number(row.dataset.returnRate),
-      shortfall: Number(row.dataset.fundingShortfall),
+      dataset: { ...row.dataset },
       endingText: row.querySelector('.cf-cell--ending')?.textContent.trim() || ''
     }));
-    const retirementRows = rows.filter(row => row.phase === 'retirement');
     const status = document.querySelector('#cashflow-path-status');
     const summaryOutcome = summary?.dataset.outcome || '';
     const tokenColor = token => {
@@ -267,7 +260,6 @@ export async function readHistoricalPeriod({
       expectedStatusColor,
       visibleShortfall: /Short\s+\$/i.test(root?.textContent || '') || !!root?.querySelector('.cf-row__shortfall'),
       rows,
-      retirementRows,
       summary: summary ? {
         outcome: summary.dataset.outcome || ''
       } : null,
@@ -275,7 +267,7 @@ export async function readHistoricalPeriod({
       pathReplay: localStorage.getItem('parallax.pathReplay.v1')
     };
   });
-  return {
-    historicalPath
-  };
+  historicalPath.rows = historicalPath.rows.map(readLedgerNumbers);
+  historicalPath.retirementRows = historicalPath.rows.filter(row => row.phase === 'retirement');
+  return { historicalPath };
 }

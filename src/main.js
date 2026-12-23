@@ -705,7 +705,8 @@ const scenarioRunController = createScenarioRunController({
 onScenarioInputsInvalidated(() => scenarioRunController.invalidate());
 function runAll(){
   if(!plansDirty) uiState.plansDirty = true;
-  return scenarioRunController.run();
+  // Event handlers start a run. The controller reports calculation errors in the UI.
+  scenarioRunController.run().catch(error => console.error('Scenario run failed to update the UI', error));
 }
 
 const GRID='var(--grid)', AXIS_INK='rgba(127,119,114,.72)';

@@ -351,6 +351,44 @@ export function groupPhases(rows) {
     ].filter((p) => p.rows.length);
   }
 
+function numericAttribute(value) {
+  return Number.isFinite(value) ? String(value) : '';
+}
+
+// Keep plan text out of the HTML parser. Only the renderer's own markup,
+// numeric values and slot indices enter the template. Bind the values once,
+// while detached, so even a label resembling a slot stays literal.
+export function cashflowFragment(scn, options, dependencies) {
+  const values = [];
+  const template = document.createElement('template');
+  template.innerHTML = renderCashflow(scn, options, {
+    ...dependencies,
+    esc(value) {
+      if (Number.isFinite(value)) return String(value);
+      const index = values.length;
+      values.push(String(value ?? ''));
+      return '@cf:' + index + '@';
+    },
+  });
+  const fragment = template.content;
+  const bind = text => text.replace(/@cf:(\d+)@/g, (_, index) => values[index]);
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.data.includes('@cf:')) node.data = bind(node.data);
+      continue;
+    }
+    for (const attr of node.attributes) {
+      if (!attr.value.includes('@cf:')) continue;
+      if (!attr.name.startsWith('data-') && attr.name !== 'title' && attr.name !== 'value') {
+        throw new Error('Unexpected Cash Flow attribute: ' + attr.name);
+      }
+      attr.value = bind(attr.value);
+    }
+  }
+  return fragment;
+}
+
 export function renderCashflow(scn, allScns, {
     cashFlowResult, pathRows, cashSummary, cashFromRetirement, isTypicalPath, typicalPathFederalTax, pathFederalTax,
     wdColor, num, esc, fmtMoney, cfCols,
@@ -384,11 +422,15 @@ export function renderCashflow(scn, allScns, {
         ? 'federal-converged-row'
         : 'federal-sidecar';
 
+    const tone = typeof scn.tone === 'string' && /^#[0-9a-f]{6}$/i.test(scn.tone)
+      ? scn.tone
+      : ['var(--pos)', 'var(--acc)', 'var(--neg)'].find(value => value === scn.tone);
+    const toneStyle = tone ? ' style="--tone:' + tone + ';"' : '';
     const scenarioOptions = allScns.map((s) => (
       '<option value="' + esc(s.id) + '"' + (s.id === scn.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'
     )).join('');
     const scenarioPicker = (
-      '<label class="cf-scenario-picker" style="--tone:' + esc(scn.tone) + ';">' +
+      '<label class="cf-scenario-picker"' + toneStyle + '>' +
         '<span class="cf-scenario-picker__dot" aria-hidden="true"></span>' +
         '<select data-cash-select aria-label="Cash Flow scenario">' + scenarioOptions + '</select>' +
       '</label>'
@@ -399,7 +441,7 @@ export function renderCashflow(scn, allScns, {
 
     const headerMetrics = selected?.headerMetrics ?? null;
     const typicalSummaryStrip = headerMetrics?.kind === 'typical' ? (
-      '<div class="cf-summary cf-summary--typical" data-cash-header-kind="typical" data-outcome="' + esc(headerMetrics.outcome) + '" style="--tone:' + scn.tone + ';">' +
+      '<div class="cf-summary cf-summary--typical" data-cash-header-kind="typical" data-outcome="' + esc(headerMetrics.outcome) + '"' + toneStyle + '>' +
         '<div class="cf-summary__stats">' +
           '<div class="cf-stat" data-cash-header-metric="funded-through">' +
             '<div class="cf-stat__label">Funded through</div>' +
@@ -466,7 +508,7 @@ export function renderCashflow(scn, allScns, {
         ? '<span class="cf-row__mark-dot cf-row__mark-dot--ret"></span>'
         : (isRmdStart ? '<span class="cf-row__mark-dot cf-row__mark-dot--rmd"></span>' : '');
       return (
-        '<div class="cf-row cf-grid" data-age="' + esc(r.age) + '" data-living-age="' + esc(r.livingAge ?? '') + '" data-phase="' + (r.accum ? 'accum' : 'retirement') + '" data-source-year="' + esc(r.sourceYear ?? '') + '" data-start-balance="' + r.startPort + '" data-ending-balance="' + r.ending + '" data-withdrawal="' + r.draw + '" data-wd-rate="' + r.wdRate + '" data-effective-wd-rate="' + esc(r.effectiveWdRate ?? '') + '" data-return-rate="' + esc(r.ret ?? '') + '" data-return-dollars="' + esc(r.returnDollars ?? '') + '" data-funding-shortfall="' + r.fundingShortfall + '">' +
+        '<div class="cf-row cf-grid" data-age="' + esc(r.age) + '" data-living-age="' + esc(r.livingAge ?? '') + '" data-phase="' + (r.accum ? 'accum' : 'retirement') + '" data-source-year="' + esc(r.sourceYear ?? '') + '" data-start-balance="' + numericAttribute(r.startPort) + '" data-ending-balance="' + numericAttribute(r.ending) + '" data-withdrawal="' + numericAttribute(r.draw) + '" data-wd-rate="' + numericAttribute(r.wdRate) + '" data-effective-wd-rate="' + esc(r.effectiveWdRate ?? '') + '" data-return-rate="' + esc(r.ret ?? '') + '" data-return-dollars="' + esc(r.returnDollars ?? '') + '" data-funding-shortfall="' + numericAttribute(r.fundingShortfall) + '">' +
           '<span class="cf-row__year">' +
             '<span class="cf-row__mark" aria-hidden="true">' + yearMark + '</span>' +
             esc(r.year) +

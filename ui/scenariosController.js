@@ -4,7 +4,7 @@ import { defaultPlan as plan } from '../engine.js';
 import { resolveGoalSpan, resolveEffectiveGoal, resolveScenarioHouseholdRetirementAge, goalHasFutureWorkingYears } from '../src/goals/horizonModel.js';
 import { leverConfigs, levRange, syncPension } from '../src/scenarios/scenarioConfiguration.js';
 import { num as scenarioNum, toneForProb, renderCompare, wdColor } from './scenarios.js';
-import { renderCashflow } from './cashflow.js';
+import { cashflowFragment } from './cashflow.js';
 import { scenarioPicker } from './scenarioPicker.js';
 import { liveCommas } from './moneyInput.js';
 export function installScenariosView(dependencies) {
@@ -341,7 +341,7 @@ export function installScenariosView(dependencies) {
   // Visible columns, exactly and in order. No Engine-tax / Federal-tax columns.
   const CF_COLS = ['Year', 'Age', 'Income', 'RMD', 'Essential', 'Goals', 'Tax', 'Draw', 'Return', 'Eff. WD Rate', 'Ending'];
   function renderCashflowView(scn, allScns) {
-    return renderCashflow(scn, allScns, {
+    return cashflowFragment(scn, allScns, {
       cashFlowResult: PROD.cashFlowResult,
       cashFromRetirement: state.cashFromRetirement,
       isTypicalPath: PROD.isTypicalPath,
@@ -349,7 +349,6 @@ export function installScenariosView(dependencies) {
       pathFederalTax: () => null,
       wdColor,
       num: scenarioNum,
-      esc,
       fmtMoney,
       cfCols: CF_COLS
     });
@@ -382,7 +381,7 @@ export function installScenariosView(dependencies) {
       const { options, selected } = scenarioPicker(list, state.focusedId);
       state.focusedId = selected?.id ?? null;
       if (selected) {
-        view.innerHTML = renderCashflowView({ ...selected, tone: toneForProb(PROD.prob(selected.raw)) }, options);
+        view.replaceChildren(renderCashflowView({ ...selected, tone: toneForProb(PROD.prob(selected.raw)) }, options));
         mountPathControls(selected.raw);
       } else {
         view.innerHTML = '<div class="scn-empty">Select a household with a baseline plan to view Cash Flow.</div>';
